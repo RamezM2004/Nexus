@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,18 +28,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +71,13 @@ import com.example.model.LinkUiState
 import com.example.model.PrototypeStateMode
 import com.example.model.SharedFolder
 import com.example.model.TransferDirection
+import com.example.model.TransferStatus
 import com.example.ui.components.LinkSurfaceCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.StateFeedbackBanner
 import com.example.ui.theme.LocalLinkPalette
+import com.example.ui.theme.StatusConnected
+import com.example.ui.theme.StatusError
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -68,7 +87,12 @@ fun FileTransferScreen(
     uiState: LinkUiState,
     onSelectFolder: (String) -> Unit,
     onUploadSimulated: (String, String) -> Unit,
+    onUploadUri: (Uri, String, String) -> Unit = { _, n, s -> onUploadSimulated(n, s) },
     onDownloadFolderFile: (FolderFileItem) -> Unit,
+    onRefreshFolders: () -> Unit = {},
+    onOpenFileOnPc: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onDeleteFileOnPc: (FolderFileItem) -> Unit = {},
+    onClearCompletedTransfers: () -> Unit = {},
     onRetryFailedTransfers: () -> Unit,
     onToggleConnection: () -> Unit,
     onRestoreSampleData: () -> Unit,
@@ -77,30 +101,49 @@ fun FileTransferScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLinkPalette.current
+    var searchQuery by remember { mutableStateOf("") }
+    val isConnected = uiState.stateMode == PrototypeStateMode.CONNECTED
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            onRefreshFolders()
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        val name = uri?.lastPathSegment?.substringAfterLast('/') ?: "Galaxy_S24_Photo_${(100..999).random()}.jpg"
-        onUploadSimulated(name, "9.4 MB")
+        if (uri != null) {
+            val fallback = "Photo_${System.currentTimeMillis() % 10000}.jpg"
+            onUploadUri(uri, fallback, "Photo")
+        }
     }
 
     val documentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        val name = uri?.lastPathSegment?.substringAfterLast('/') ?: "Project_Notes_${(10..99).random()}.pdf"
-        onUploadSimulated(name, "4.2 MB")
+        if (uri != null) {
+            val fallback = "Document_${System.currentTimeMillis() % 10000}"
+            onUploadUri(uri, fallback, "File")
+        }
     }
 
     val selectedFolder = uiState.sharedFolders.find { it.id == uiState.selectedFolderId }
         ?: uiState.sharedFolders.firstOrNull()
+
+    val uploadedNamesSet = remember(uiState.transfers) {
+        uiState.transfers
+            .filter { it.direction == TransferDirection.UPLOAD_TO_PC && it.status == TransferStatus.COMPLETED }
+            .map { it.fileName }
+            .toSet()
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("file_transfer_screen_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             StateFeedbackBanner(
@@ -113,9 +156,12 @@ fun FileTransferScreen(
             )
         }
 
-        // Upload & Download Action Bar Card
+        // 1. Send Files from Phone -> Laptop Card (Real Android Photo & Document Pickers!)
         item {
-            LinkSurfaceCard(useSubtleGradientGlow = true) {
+            LinkSurfaceCard(
+                useSubtleGradientGlow = true,
+                borderColor = palette.primary.copy(alpha = 0.55f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -123,16 +169,18 @@ fun FileTransferScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Bi-Directional LAN File Bridge",
+                            text = "Send from Phone → Laptop",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = selectedFolder?.let { "Target: ${it.windowsPath}" }
-                                ?: "Select a shared Windows 11 folder below",
+                            text = selectedFolder?.let { "Destination: ${it.name} (${it.windowsPath})" }
+                                ?: "Default Destination: Windows Downloads",
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.secondary
+                            color = palette.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -143,17 +191,17 @@ fun FileTransferScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Real Photo & Video Picker Button
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(palette.primaryGradient)
-                            .clickable {
-                                onUploadSimulated(
-                                    "Samsung_Photo_${(100..999).random()}.jpg",
-                                    "11.6 MB"
+                            .clickable(enabled = isConnected) {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                                 )
                             }
                             .testTag("files_upload_photo_button")
@@ -169,7 +217,7 @@ fun FileTransferScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = stringResource(R.string.action_upload_photo),
+                                text = "Send Photo / Video",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -177,15 +225,12 @@ fun FileTransferScreen(
                         }
                     }
 
+                    // Real Any-File System Picker Button
                     OutlinedButton(
-                        onClick = {
-                            onUploadSimulated(
-                                "Galaxy_Report_${(10..99).random()}.pdf",
-                                "18.4 MB"
-                            )
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.65f)),
+                        onClick = { documentPickerLauncher.launch(arrayOf("*/*")) },
+                        enabled = isConnected,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -199,205 +244,79 @@ fun FileTransferScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.action_upload_file),
+                            text = "Send Any File",
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Or pick from device media/files:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "Photo Picker",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.secondary,
-                            modifier = Modifier
-                                .clickable {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                    )
-                                }
-                                .padding(4.dp)
-                        )
-                        Text(
-                            text = "System Files",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.secondary,
-                            modifier = Modifier
-                                .clickable {
-                                    documentPickerLauncher.launch(arrayOf("*/*"))
-                                }
-                                .padding(4.dp)
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
         }
 
-        // Shared Folders Browser
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeaderRow(
-                    title = stringResource(R.string.section_shared_folders),
-                    actionLabel = "${uiState.sharedFolders.size} Mounted"
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    uiState.sharedFolders.forEach { folder ->
-                        SharedFolderChipCard(
-                            folder = folder,
-                            isSelected = folder.id == selectedFolder?.id,
-                            onClick = { onSelectFolder(folder.id) }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Selected Folder Contents (Downloadable to Phone)
-        if (selectedFolder != null && uiState.stateMode != PrototypeStateMode.DISCONNECTED) {
-            item {
-                LinkSurfaceCard(
-                    modifier = Modifier.testTag("selected_folder_files_card")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "${selectedFolder.name} (${selectedFolder.files.size} files)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = selectedFolder.windowsPath,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = palette.secondary.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = "TAP ↓ TO DOWNLOAD",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.secondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        selectedFolder.files.forEach { fileItem ->
-                            FolderFileRow(
-                                file = fileItem,
-                                onDownload = { onDownloadFolderFile(fileItem) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Active & Completed Transfer Queue with clear Upload/Download indicators
+        // 2. Live Transfer Status & Verification Log (Placed right under Send buttons so you see results immediately!)
         item {
             val uploadCount = uiState.transfers.count { it.direction == TransferDirection.UPLOAD_TO_PC }
             val downloadCount = uiState.transfers.count { it.direction == TransferDirection.DOWNLOAD_TO_PHONE }
+            val hasCompleted = uiState.transfers.any { it.status != TransferStatus.IN_PROGRESS }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.section_transfer_queue),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextSecondary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowUpward,
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "$uploadCount Up",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDownward,
-                            contentDescription = null,
-                            tint = palette.secondary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "$downloadCount Down",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.secondary
-                        )
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "TRANSFER VERIFICATION LOG",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = "↑$uploadCount  ↓$downloadCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.secondary
+                    )
+                }
+                if (hasCompleted) {
+                    Text(
+                        text = "Clear Log",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClearCompletedTransfers)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
 
         if (uiState.transfers.isEmpty()) {
             item {
-                LinkSurfaceCard(
-                    modifier = Modifier.testTag("files_empty_queue_card")
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("files_empty_queue_card")
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.FolderOpen,
+                            imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
                             tint = TextMuted,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Transfer Queue is Empty",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Tap Upload Photo/File above or download any file from a shared Windows folder.",
+                            text = "No transfers yet in this session — send a photo or file above to see live PC verification.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -411,8 +330,172 @@ fun FileTransferScreen(
             ) { transfer ->
                 TransferItemRowCard(
                     item = transfer,
-                    onRetry = onRetryFailedTransfers
+                    onRetry = onRetryFailedTransfers,
+                    onOpenOnPc = if (isConnected && transfer.direction == TransferDirection.UPLOAD_TO_PC) {
+                        { onOpenFileOnPc(transfer.folderId, transfer.fileName, true) }
+                    } else null
                 )
+            }
+        }
+
+        // 3. Shared Laptop Folders Selector (Downloads first by default)
+        if (uiState.sharedFolders.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "LAPTOP FOLDERS (SELECT DESTINATION / BROWSE)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextSecondary
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = isConnected, onClick = onRefreshFolders)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh Folders",
+                                tint = palette.secondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Refresh",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.secondary
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        uiState.sharedFolders.forEach { folder ->
+                            SharedFolderChipCard(
+                                folder = folder,
+                                isSelected = folder.id == selectedFolder?.id,
+                                onClick = { onSelectFolder(folder.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Selected Laptop Folder File Manager (Search, Download to Phone, Open on PC, Delete)
+        if (selectedFolder != null && isConnected) {
+            item {
+                val filteredFiles = remember(selectedFolder.files, searchQuery) {
+                    if (searchQuery.isBlank()) selectedFolder.files
+                    else selectedFolder.files.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
+                }
+
+                LinkSurfaceCard(
+                    modifier = Modifier.testTag("selected_folder_files_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PC ${selectedFolder.name} (${selectedFolder.itemCount} total)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = selectedFolder.windowsPath,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Search / Filter Files in Folder
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(
+                                text = "Search files in ${selectedFolder.name}…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.primary,
+                            unfocusedBorderColor = palette.border,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedContainerColor = palette.background,
+                            unfocusedContainerColor = palette.background
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (filteredFiles.isEmpty()) {
+                        Text(
+                            text = if (searchQuery.isBlank()) "This folder is empty." else "No files match \"$searchQuery\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            filteredFiles.forEach { fileItem ->
+                                FolderFileRow(
+                                    file = fileItem,
+                                    isRecentlyUploaded = fileItem.name in uploadedNamesSet,
+                                    onDownload = { onDownloadFolderFile(fileItem) },
+                                    onOpenOnPc = {
+                                        onOpenFileOnPc(selectedFolder.id, fileItem.name, false)
+                                    },
+                                    onDeleteOnPc = { onDeleteFileOnPc(fileItem) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -437,14 +520,14 @@ private fun SharedFolderChipCard(
             color = if (isSelected) palette.primary else palette.border
         ),
         modifier = Modifier
-            .width(176.dp)
+            .width(168.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("shared_folder_${folder.id}")
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -455,7 +538,7 @@ private fun SharedFolderChipCard(
                     imageVector = if (isSelected) Icons.Default.FolderOpen else Icons.Default.Folder,
                     contentDescription = folder.name,
                     tint = if (isSelected) palette.secondary else palette.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = folder.totalSizeLabel,
@@ -463,20 +546,18 @@ private fun SharedFolderChipCard(
                     color = TextSecondary
                 )
             }
-            Column {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${folder.itemCount} items",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${folder.itemCount} files",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isSelected) palette.secondary else TextSecondary
+            )
         }
     }
 }
@@ -484,81 +565,180 @@ private fun SharedFolderChipCard(
 @Composable
 private fun FolderFileRow(
     file: FolderFileItem,
-    onDownload: () -> Unit
+    isRecentlyUploaded: Boolean,
+    onDownload: () -> Unit,
+    onOpenOnPc: () -> Unit,
+    onDeleteOnPc: () -> Unit
 ) {
     val palette = LocalLinkPalette.current
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val icon = when (file.fileType) {
+        "IMAGE" -> Icons.Default.Image
+        "VIDEO" -> Icons.Default.VideoFile
+        else -> Icons.Default.Description
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = palette.surfaceElevated,
-        border = BorderStroke(1.dp, palette.border),
+        border = BorderStroke(
+            1.dp,
+            if (isRecentlyUploaded) StatusConnected.copy(alpha = 0.65f) else palette.border
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("folder_file_${file.id}")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.primary.copy(alpha = 0.16f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Description,
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isRecentlyUploaded) StatusConnected.copy(alpha = 0.18f)
+                                else palette.primary.copy(alpha = 0.16f)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isRecentlyUploaded) StatusConnected else palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = file.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isRecentlyUploaded) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = StatusConnected.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "SENT ✓",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StatusConnected,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "${file.sizeLabel} • ${file.modifiedLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = file.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${file.sizeLabel} • ${file.modifiedLabel}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Download to Phone Downloads
+                    OutlinedButton(
+                        onClick = onDownload,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, palette.secondary.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("download_btn_${file.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Save to Phone",
+                            tint = palette.secondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Phone", style = MaterialTheme.typography.labelSmall, color = palette.secondary)
+                    }
+
+                    // Open directly on Laptop
+                    IconButton(
+                        onClick = onOpenOnPc,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.background)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInNew,
+                            contentDescription = "Open on PC",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
+                    // Delete from PC folder (2-tap safe confirm)
+                    IconButton(
+                        onClick = {
+                            if (confirmDelete) {
+                                confirmDelete = false
+                                onDeleteOnPc()
+                            } else {
+                                confirmDelete = true
+                            }
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (confirmDelete) StatusError else palette.background)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete file",
+                            tint = if (confirmDelete) Color.White else TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
-            OutlinedButton(
-                onClick = onDownload,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, palette.secondary.copy(alpha = 0.55f)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .height(36.dp)
-                    .testTag("download_btn_${file.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Download,
-                    contentDescription = "Download ${file.name} to phone",
-                    tint = palette.secondary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Download",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.secondary
-                )
+            if (confirmDelete) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tap trash icon again to delete from PC",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StatusError
+                    )
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.clickable { confirmDelete = false }
+                    )
+                }
             }
         }
     }

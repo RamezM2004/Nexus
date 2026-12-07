@@ -42,8 +42,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,12 +104,14 @@ fun PresentationScreen(
 ) {
     val palette = LocalLinkPalette.current
     val pres = uiState.presentationState
+    var isLaserDragging by remember { mutableStateOf(false) }
     val inkTrailPoints = remember { mutableStateListOf<Offset>() }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("presentation_screen_list"),
+        userScrollEnabled = !isLaserDragging,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -364,6 +369,7 @@ fun PresentationScreen(
                         .pointerInput(pres.pointerMode) {
                             detectDragGestures(
                                 onDragStart = { offset ->
+                                    isLaserDragging = true
                                     val nx = (offset.x / size.width).coerceIn(0f, 1f)
                                     val ny = (offset.y / size.height).coerceIn(0f, 1f)
                                     if (pres.pointerMode == PointerVisualMode.HIGHLIGHT_PEN) {
@@ -373,9 +379,17 @@ fun PresentationScreen(
                                     onUpdateLaserPosition(nx, ny, true)
                                 },
                                 onDragEnd = {
+                                    isLaserDragging = false
+                                    if (pres.pointerMode == PointerVisualMode.HIGHLIGHT_PEN) {
+                                        inkTrailPoints.clear()
+                                    }
                                     onUpdateLaserPosition(pres.pointerNormX, pres.pointerNormY, false)
                                 },
                                 onDragCancel = {
+                                    isLaserDragging = false
+                                    if (pres.pointerMode == PointerVisualMode.HIGHLIGHT_PEN) {
+                                        inkTrailPoints.clear()
+                                    }
                                     onUpdateLaserPosition(pres.pointerNormX, pres.pointerNormY, false)
                                 },
                                 onDrag = { change, _ ->
@@ -436,28 +450,28 @@ fun PresentationScreen(
 
                         when (pres.pointerMode) {
                             PointerVisualMode.LASER_DOT -> {
-                                // Glowing multi-ring laser beam
+                                // Crisp, compact red laser beam dot
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            palette.primary.copy(alpha = 0.55f),
-                                            palette.secondary.copy(alpha = 0.18f),
+                                            Color(0xFFFF1744).copy(alpha = 0.55f),
+                                            Color(0xFFFF1744).copy(alpha = 0.14f),
                                             Color.Transparent
                                         ),
                                         center = pointerCenter,
-                                        radius = 56.dp.toPx() * scale
+                                        radius = 16.dp.toPx() * scale
                                     ),
-                                    radius = 56.dp.toPx() * scale,
+                                    radius = 16.dp.toPx() * scale,
                                     center = pointerCenter
                                 )
                                 drawCircle(
-                                    color = palette.primary,
-                                    radius = 14.dp.toPx() * scale,
+                                    color = Color(0xFFFF1744),
+                                    radius = 5.dp.toPx() * scale,
                                     center = pointerCenter
                                 )
                                 drawCircle(
                                     color = Color.White,
-                                    radius = 6.dp.toPx() * scale,
+                                    radius = 2.dp.toPx() * scale,
                                     center = pointerCenter
                                 )
                             }

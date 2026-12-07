@@ -1,7 +1,7 @@
 package com.example.model
 
 enum class LinkScreen(val route: String, val title: String) {
-    HOME("home", "Link"),
+    HOME("home", "Nexus"),
     FILES("files", "File Transfer"),
     REMOTE("remote", "Remote Control"),
     PRESENTATION("presentation", "Presentation & Pointer"),
@@ -77,7 +77,9 @@ data class FileTransferItem(
     val status: TransferStatus,
     val timestampLabel: String,
     val speedLabel: String? = null,
-    val errorReason: String? = null
+    val errorReason: String? = null,
+    val verifiedOnPc: Boolean = false,
+    val folderId: String = "folder_downloads"
 )
 
 data class RemoteControlState(
@@ -132,18 +134,22 @@ data class PresentationState(
 )
 
 data class MediaSessionState(
-    val isAvailable: Boolean = true,
-    val sourceApp: String = "YouTube Music",
-    val sourceSubtitle: String = "Windows 11 Media Session • Chrome PWA",
-    val trackTitle: String = "Midnight City (Instrumental Mix)",
-    val artistName: String = "M83 • Hurry Up, We're Dreaming",
-    val albumTitle: String = "Hurry Up, We're Dreaming",
-    val isPlaying: Boolean = true,
-    val positionSeconds: Int = 114,
-    val durationSeconds: Int = 243,
-    val volumeLevel: Float = 0.68f,
+    val isAvailable: Boolean = false,
+    val sourceApp: String = "Windows System Media",
+    val sourceSubtitle: String = "Pair your Windows 11 PC to control media",
+    val trackTitle: String = "No active PC media session",
+    val artistName: String = "Connect manually via QR or IP + PIN",
+    val albumTitle: String = "",
+    val isPlaying: Boolean = false,
+    val positionSeconds: Int = 0,
+    val durationSeconds: Int = 1,
+    val volumeLevel: Float = 0.5f,
     val isMuted: Boolean = false,
-    val audioOutputDevice: String = "Galaxy Buds3 Pro (Windows Spatial)"
+    val audioOutputDevice: String = "Windows Default Audio Output",
+    val btAudioConnected: Boolean = false,
+    val btAudioDeviceName: String = "",
+    val btAudioPairedList: List<String> = emptyList(),
+    val btAudioStatusMessage: String = "Connect to Windows PC to check Bluetooth Speaker status"
 )
 
 enum class ClipboardDirection {
@@ -176,6 +182,13 @@ data class ThemeConfigState(
     val isThemeStudioOpen: Boolean = false
 )
 
+data class DiscoveredPc(
+    val name: String,
+    val host: String,
+    val tcpPort: Int = 9443,
+    val udpPort: Int = 9444
+)
+
 data class LinkUiState(
     val currentScreen: LinkScreen = LinkScreen.HOME,
     val backStack: List<LinkScreen> = emptyList(),
@@ -192,7 +205,10 @@ data class LinkUiState(
     val clipboardHistory: List<ClipboardEntry>,
     val permissions: SecurityPermissions = SecurityPermissions(),
     val themeConfig: ThemeConfigState = ThemeConfigState(),
-    val pairingCodeInput: String = "LINK-8492-W11",
+    val discoveredPcs: List<DiscoveredPc> = emptyList(),
+    val isScanningLan: Boolean = false,
+    val manualHostIpInput: String = "",
+    val pairingCodeInput: String = "",
     val isQrScannerActive: Boolean = false,
-    val lastPairingEvent: String = "Mutual TLS 1.3 certificate pinned on local LAN"
+    val lastPairingEvent: String = "Not paired — scan QR or enter your Windows PC IP & PIN"
 )

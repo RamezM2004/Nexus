@@ -54,6 +54,7 @@ import com.example.model.LinkScreen
 import com.example.model.LinkUiState
 import com.example.model.PrototypeStateMode
 import com.example.ui.components.LinkSurfaceCard
+import com.example.ui.components.OfflineQrScannerView
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.StateFeedbackBanner
 import com.example.ui.theme.CharcoalBackground
@@ -71,8 +72,13 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun ConnectionSecurityScreen(
     uiState: LinkUiState,
+    onScanWifiPcs: () -> Unit = {},
+    onSelectDiscoveredPc: (com.example.model.DiscoveredPc) -> Unit = {},
+    onUpdateManualHostIp: (String) -> Unit = {},
     onUpdatePairingCode: (String) -> Unit,
     onToggleQrScanner: () -> Unit,
+    onQrDecoded: (String) -> Unit = {},
+    onConnectManual: () -> Unit = {},
     onSimulateQrPairSuccess: () -> Unit,
     onTogglePermission: (String) -> Unit,
     onDisconnectRevoke: () -> Unit,
@@ -136,7 +142,7 @@ fun ConnectionSecurityScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Stylized QR Scanner Viewfinder Interface
+                // Stylized QR Scanner Viewfinder Interface (Live CameraX when active)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -147,6 +153,12 @@ fun ConnectionSecurityScreen(
                         .border(1.dp, CobaltPrimary.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                         .testTag("security_qr_scanner_box")
                 ) {
+                    if (uiState.isQrScannerActive) {
+                        OfflineQrScannerView(
+                            onQrDecoded = onQrDecoded,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Canvas(modifier = Modifier.size(156.dp)) {
                         val stroke = 3.dp.toPx()
                         val cornerLen = 28.dp.toPx()
@@ -209,9 +221,9 @@ fun ConnectionSecurityScreen(
                         ) {
                             Text(
                                 text = if (uiState.isQrScannerActive) {
-                                    "SCANNING LOCAL LAN QR PAYLOAD…"
+                                    "POINT CAMERA AT NEXUS QR CODE ON PC…"
                                 } else {
-                                    "READY TO SCAN • WIN11-WORKSTATION"
+                                    "TAP SCAN QR BELOW TO PAIR MANUALLY"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary,
@@ -228,13 +240,13 @@ fun ConnectionSecurityScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = onSimulateQrPairSuccess,
+                        onClick = onToggleQrScanner,
                         colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1.2f)
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("security_simulate_qr_button")
+                            .testTag("security_toggle_reticle_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.QrCodeScanner,
@@ -243,31 +255,92 @@ fun ConnectionSecurityScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.action_simulate_qr),
+                            text = if (uiState.isQrScannerActive) "Stop QR Camera" else stringResource(R.string.action_simulate_qr),
                             style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onToggleQrScanner,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier
-                            .weight(0.8f)
-                            .height(48.dp)
-                            .testTag("security_toggle_reticle_button")
-                    ) {
-                        Text(
-                            text = if (uiState.isQrScannerActive) "Stop Preview" else "Preview Mode",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Manual Pairing Key Input
+                // Easy No-QR Connection: Find Nexus PCs on Local Wi-Fi
+                OutlinedButton(
+                    onClick = onScanWifiPcs,
+                    enabled = !uiState.isScanningLan,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("security_find_wifi_pcs_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LaptopWindows,
+                        contentDescription = null,
+                        tint = CyanAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (uiState.isScanningLan) "Searching Local Wi-Fi…" else "Find PCs on Wi-Fi (No QR Needed)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary
+                    )
+                }
+
+                if (uiState.discoveredPcs.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        uiState.discoveredPcs.forEach { pc ->
+                            OutlinedButton(
+                                onClick = { onSelectDiscoveredPc(pc) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, StatusConnected.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "● ${pc.name}  (${pc.host}) — Tap to select",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StatusConnected
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Manual Host IP Input
+                OutlinedTextField(
+                    value = uiState.manualHostIpInput,
+                    onValueChange = onUpdateManualHostIp,
+                    placeholder = { Text("Windows PC LAN IP (e.g. 192.168.178.61)", color = TextMuted) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.LaptopWindows,
+                            contentDescription = null,
+                            tint = CyanAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CobaltPrimary,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedContainerColor = CharcoalBackground,
+                        unfocusedContainerColor = CharcoalBackground
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("security_manual_ip_input")
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Manual Pairing PIN Input
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -276,6 +349,7 @@ fun ConnectionSecurityScreen(
                     OutlinedTextField(
                         value = uiState.pairingCodeInput,
                         onValueChange = onUpdatePairingCode,
+                        placeholder = { Text("PIN (e.g. NEXUS-1234)", color = TextMuted) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Key,
@@ -300,7 +374,7 @@ fun ConnectionSecurityScreen(
                     )
 
                     Button(
-                        onClick = onSimulateQrPairSuccess,
+                        onClick = onConnectManual,
                         colors = ButtonDefaults.buttonColors(containerColor = CharcoalSurfaceElevated),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

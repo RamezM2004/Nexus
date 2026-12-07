@@ -630,6 +630,7 @@ fun TransferItemRowCard(
     item: FileTransferItem,
     onClick: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    onOpenOnPc: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLinkPalette.current
@@ -723,12 +724,30 @@ fun TransferItemRowCard(
 
                     when (item.status) {
                         TransferStatus.COMPLETED -> {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Completed",
-                                tint = StatusConnected,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = StatusConnected.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, StatusConnected.copy(alpha = 0.6f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Completed",
+                                        tint = StatusConnected,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (isUpload) "ON LAPTOP" else "ON PHONE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StatusConnected,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                         TransferStatus.FAILED -> {
                             Icon(
@@ -744,6 +763,39 @@ fun TransferItemRowCard(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = statusColor
                             )
+                        }
+                    }
+                }
+
+                if (item.status == TransferStatus.COMPLETED) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.folderPath,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isUpload && onOpenOnPc != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = onOpenOnPc,
+                                border = BorderStroke(1.dp, StatusConnected.copy(alpha = 0.6f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    text = "Show on PC ↗",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StatusConnected
+                                )
+                            }
                         }
                     }
                 }

@@ -111,6 +111,7 @@ fun RemoteControlScreen(
 ) {
     val palette = LocalLinkPalette.current
     var localTouchPosition by remember { mutableStateOf<Offset?>(null) }
+    var isPadDragging by remember { mutableStateOf(false) }
     val pointerTrail = remember { mutableStateListOf<Offset>() }
 
     // Extra-large pointer area: 410.dp when expanded (default), 310.dp when compact
@@ -120,6 +121,7 @@ fun RemoteControlScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("remote_control_screen_list"),
+        userScrollEnabled = !isPadDragging,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -316,10 +318,13 @@ fun RemoteControlScreen(
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
+                                        isPadDragging = true
                                         localTouchPosition = offset
                                         pointerTrail.clear()
                                         pointerTrail.add(offset)
                                     },
+                                    onDragEnd = { isPadDragging = false },
+                                    onDragCancel = { isPadDragging = false },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
                                         localTouchPosition = change.position
@@ -423,7 +428,11 @@ fun RemoteControlScreen(
                             .background(palette.surfaceElevated)
                             .border(1.dp, palette.border, RoundedCornerShape(22.dp))
                             .pointerInput(Unit) {
-                                detectDragGestures { change, dragAmount ->
+                                detectDragGestures(
+                                    onDragStart = { isPadDragging = true },
+                                    onDragEnd = { isPadDragging = false },
+                                    onDragCancel = { isPadDragging = false }
+                                ) { change, dragAmount ->
                                     change.consume()
                                     onVerticalScroll(dragAmount.y)
                                 }

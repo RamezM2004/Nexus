@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">Link</string>
+    <string name="app_name">Nexus</string>
     <string name="app_subtitle">Private Windows 11 Companion</string>
-    <string name="prototype_notice">UI Prototype Mode — Simulated Windows 11 LAN Bridge</string>
+    <string name="prototype_notice">Manual Local Wi-Fi Pairing Only • Zero Cloud</string>
 
     <!-- State Switcher -->
-    <string name="state_switcher_label">PROTOTYPE STATE</string>
+    <string name="state_switcher_label">CONNECTION STATE</string>
     <string name="state_connected">Connected</string>
     <string name="state_loading">Connecting</string>
     <string name="state_disconnected">Disconnected</string>
@@ -12,7 +12,7 @@
     <string name="state_error">Error</string>
 
     <!-- Navigation & Screen Titles -->
-    <string name="screen_home">Link Hub</string>
+    <string name="screen_home">Nexus Hub</string>
     <string name="screen_files">File Transfer</string>
     <string name="screen_remote">Remote Control</string>
     <string name="screen_presentation">Presentation &amp; Pointer</string>
@@ -71,7 +71,10 @@
     <string name="section_qr_pairing">QR CODE &amp; MANUAL PAIRING</string>
     <string name="section_trusted_device">TRUSTED WORKSTATION TELEMETRY</string>
     <string name="section_permissions">COMPANION PERMISSION CONTROLS</string>
-    <string name="action_simulate_qr">Simulate QR Code Scan</string>
-    <string name="action_verify_code">Pair with Code</string>
+    <string name="action_simulate_qr">Scan Windows QR Code</string>
+    <string name="action_verify_code">Connect Manual</string>
     <string name="action_disconnect_revoke">Disconnect &amp; Revoke Session</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_description">Nexus quick LAN controls for Windows 11 media, clipboard push, trackpad, and presentation laser.</string>
 </resources>

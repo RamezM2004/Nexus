@@ -1,10 +1,12 @@
 package com.example
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,12 +44,46 @@ import com.example.ui.theme.buildCustomHslPalette
 import com.example.viewmodel.LinkViewModel
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_START_SCREEN = "extra_start_screen"
+    }
+
+    private val linkViewModel: LinkViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        linkViewModel.attachContext(this)
+
+        // Handle Home Screen Widget deep-link navigation
+        intent?.getStringExtra(EXTRA_START_SCREEN)?.let { route ->
+            LinkScreen.entries.find { it.route == route }?.let { target ->
+                linkViewModel.navigateTo(target)
+            }
+        }
+
         enableEdgeToEdge()
         setContent {
-            LinkCompanionRoot()
+            LinkCompanionRoot(viewModel = linkViewModel)
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Blind eyes-up slide navigation using phone Volume keys while presenting
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            linkViewModel.uiState.value.currentScreen == LinkScreen.PRESENTATION
+        ) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    linkViewModel.nextSlide()
+                    return true
+                }
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    linkViewModel.previousSlide()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
@@ -113,13 +149,6 @@ fun LinkCompanionRoot(
                         onOpenThemeStudio = { viewModel.toggleThemeStudio(true) }
                     )
                 }
-            },
-            bottomBar = {
-                PrototypeStateSwitcherBar(
-                    currentMode = uiState.stateMode,
-                    onSelectMode = { viewModel.setPrototypeStateMode(it) },
-                    modifier = Modifier.navigationBarsPadding()
-                )
             }
         ) { innerPadding ->
             AnimatedContent(
@@ -150,7 +179,14 @@ fun LinkCompanionRoot(
                             uiState = uiState,
                             onSelectFolder = { viewModel.selectFolder(it) },
                             onUploadSimulated = { name, size -> viewModel.queueSimulatedUpload(name, size) },
+                            onUploadUri = { uri, name, size -> viewModel.uploadUriToLaptop(uri, name, size) },
                             onDownloadFolderFile = { viewModel.queueFolderFileDownload(it) },
+                            onRefreshFolders = { viewModel.refreshRemoteFolders() },
+                            onOpenFileOnPc = { folderId, name, reveal ->
+                                viewModel.openFileOnPc(folderId, name, reveal)
+                            },
+                            onDeleteFileOnPc = { viewModel.deleteFileOnPc(it) },
+                            onClearCompletedTransfers = { viewModel.clearCompletedTransfers() },
                             onRetryFailedTransfers = { viewModel.retryFailedTransfers() },
                             onToggleConnection = { viewModel.toggleConnection() },
                             onRestoreSampleData = { viewModel.restoreSampleData() },
@@ -214,7 +250,10 @@ fun LinkCompanionRoot(
                             onSkipNext = { viewModel.skipNextTrack() },
                             onSeekTo = { viewModel.seekMediaTo(it) },
                             onVolumeChange = { viewModel.setMediaVolume(it) },
+                            onStepVolume = { viewModel.stepMediaVolume(it) },
                             onToggleMute = { viewModel.toggleMediaMute() },
+                            onToggleBluetoothAudio = { viewModel.toggleBluetoothAudioFromPhone() },
+                            onRefreshAudioState = { viewModel.refreshMediaAndBtState() },
                             onSwitchSource = { name, sub -> viewModel.switchMediaSource(name, sub) },
                             onToggleConnection = { viewModel.toggleConnection() },
                             onRestoreSampleData = { viewModel.restoreSampleData() },
@@ -239,13 +278,16 @@ fun LinkCompanionRoot(
                     LinkScreen.SECURITY -> {
                         ConnectionSecurityScreen(
                             uiState = uiState,
+                            onScanWifiPcs = { viewModel.scanLocalWifiForPcs() },
+                            onSelectDiscoveredPc = { viewModel.selectDiscoveredPc(it) },
+                            onUpdateManualHostIp = { viewModel.updateManualHostIpInput(it) },
                             onUpdatePairingCode = { viewModel.updatePairingCodeInput(it) },
                             onToggleQrScanner = { viewModel.toggleQrScannerPreview() },
+                            onQrDecoded = { viewModel.pairWithQrPayload(it) },
+                            onConnectManual = { viewModel.pairManuallyWithIpAndPin() },
                             onSimulateQrPairSuccess = { viewModel.simulateQrPairingSuccess() },
                             onTogglePermission = { viewModel.togglePermission(it) },
-                            onDisconnectRevoke = {
-                                viewModel.setPrototypeStateMode(PrototypeStateMode.DISCONNECTED)
-                            },
+                            onDisconnectRevoke = { viewModel.revokeAndDisconnect() },
                             onToggleConnection = { viewModel.toggleConnection() },
                             onRestoreSampleData = { viewModel.restoreSampleData() },
                             onNavigateToScreen = { viewModel.navigateTo(it) },

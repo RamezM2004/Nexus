@@ -1,27 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Laptop silhouette -->
+    <!-- Sleek geometric Nexus 'N' bridge with glowing gradient -->
     <path
-        android:fillColor="#3B82F6"
-        android:pathData="M26,34h40c2.2,0 4,1.8 4,4v22h-48v-22c0,-2.2 1.8,-4 4,-4zM22,63h48v4c0,1.1 -0.9,2 -2,2h-44c-1.1,0 -2,-0.9 -2,-2v-4z" />
-    <!-- Laptop inner screen -->
+        android:pathData="M33,74 L33,34 C33,31.8 35.6,30.6 37.3,32.0 L71,62 L71,34 C71,31.8 72.8,30 75,30 C77.2,30 79,31.8 79,34 L79,74 C79,76.2 76.4,77.4 74.7,76.0 L41,46 L41,74 C41,76.2 39.2,78 37,78 C34.8,78 33,76.2 33,74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32"
+                android:startY="30"
+                android:endX="80"
+                android:endY="78"
+                android:type="linear">
+                <item android:color="#E11D8F" android:offset="0.0" />
+                <item android:color="#F43F5E" android:offset="0.52" />
+                <item android:color="#F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top-right signal node dot -->
     <path
-        android:fillColor="#0E1014"
-        android:pathData="M30,38h32v18h-32z" />
-    <!-- Phone silhouette overlapping right -->
+        android:pathData="M75,30 A4.5,4.5 0 1,0 75,39 A4.5,4.5 0 1,0 75,30 Z"
+        android:fillColor="#FBBF24" />
+    <!-- Bottom-left anchor node dot -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M62,42h18c2.2,0 4,1.8 4,4v28c0,2.2 -1.8,4 -4,4h-18c-2.2,0 -4,-1.8 -4,-4v-28c0,-2.2 1.8,-4 4,-4z" />
-    <!-- Phone inner screen -->
-    <path
-        android:fillColor="#0E1014"
-        android:pathData="M61,46h20v26h-20z" />
-    <!-- Link signal bridge between laptop and phone -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M43,45h22v4h-22zM50,39l8,8l-8,8z" />
+        android:pathData="M37,69 A4.5,4.5 0 1,0 37,78 A4.5,4.5 0 1,0 37,69 Z"
+        android:fillColor="#F472B6" />
 </vector>
