@@ -4,6 +4,22 @@
 
 ---
 
+## Quick Download & Setup (No Coding Required)
+
+Download the latest ready-to-run files from [**GitHub Releases (`v1.0.0`)**](https://github.com/RamezM2004/Nexus/releases):
+
+| Platform | File | Setup |
+| :--- | :--- | :--- |
+| **Android (7.0+)** | `Nexus.apk` | Transfer to phone → tap to install (allow *Install unknown apps* once). |
+| **Windows 11** | `Nexus.exe` | Double-click to run — no Python or installer needed. Click **Allow** on Windows Firewall once. |
+
+### Connect in 3 Steps (Both on the Same Wi-Fi)
+1. Open **`Nexus.exe`** on your Windows 11 laptop.
+2. Open **Nexus** on your Android phone → tap the **Shield icon** (top-right).
+3. Tap **Find PCs on Wi-Fi (No QR Needed)** → tap your PC → enter the 4-digit **`NEXUS-XXXX`** PIN shown on your laptop *(or tap **Scan Windows QR Code**)*.
+
+---
+
 ## Key Features
 
 * **Offline Cryptographic Pairing (QR Code or Wi-Fi Discovery + PIN):**
